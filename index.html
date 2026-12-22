@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>READY</title>
+</head>
+<body>
+<pre id="log">READY</pre>
+<script>
+let lastHash = "";
+
+async function translateGoogle(text) {
+    const url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=ru&tl=en&dt=t&q=" + encodeURIComponent(text);
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("Google HTTP " + res.status);
+    const data = await res.json();
+    let out = "";
+    if (data && data[0]) {
+        for (const seg of data[0]) {
+            if (seg && seg[0]) out += seg[0];
+        }
+    }
+    if (!out) throw new Error("Empty Google result");
+    return out;
+}
+
+async function translateMyMemory(text) {
+    const url = "https://api.mymemory.translated.net/get?q=" + encodeURIComponent(text) + "&langpair=ru|en";
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("MyMemory HTTP " + res.status);
+    const data = await res.json();
+    const out = data && data.responseData ? data.responseData.translatedText : "";
+    if (!out) throw new Error("Empty MyMemory result");
+    return out;
+}
+
+async function handleHash() {
+    const raw = (location.hash || "").replace(/^#/, "");
+    if (!raw || raw === lastHash) return;
+    lastHash = raw;
+
+    const sep = raw.indexOf("|");
+    if (sep === -1) return;
+
+    const reqId = raw.slice(0, sep);
+    let text = "";
+    try {
+        text = decodeURIComponent(raw.slice(sep + 1));
+    } catch (e) {
+        document.title = "ERR|" + reqId + "|decode";
+        return;
+    }
+
+    if (!text) return;
+
+    try {
+        let translated = "";
+        try {
+            translated = await translateGoogle(text);
+        } catch (e1) {
+            translated = await translateMyMemory(text);
+        }
+        document.getElementById("log").textContent = text + " -> " + translated;
+        document.title = "TR|" + reqId + "|" + translated;
+    } catch (e2) {
+        document.getElementById("log").textContent = "ERROR: " + e2;
+        document.title = "ERR|" + reqId + "|net";
+    }
+}
+
+window.addEventListener("hashchange", handleHash);
+handleHash();
+</script>
+</body>
+</html>
