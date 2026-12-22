@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>READY</title>
+</head>
+<body>
+<pre id="log">READY</pre>
+<script>
+let lastHash = "";
+
+const SLANG_RULES = [
+    [/мо\s+и\s+крилл[ауе]?/gi, "Mo and Krill"],
+    [/сер(?:ый|ого|ому)\s+когот[ьяю]/gi, "Grey Talon"],
+    [/маджестик\s+лип[ау]?/gi, "Majestic Leap"],
+    [/фантом\s+страйк[ау]?/gi, "Phantom Strike"],
+    [/этериал\s+шифт[ау]?/gi, "Ethereal Shift"],
+    [/варп\s+стоун[ау]?/gi, "Warp Stone"],
+    [/дивайн\s+барьер[ау]?/gi, "Divine Barrier"],
+    [/мид\s+босс[ауеомы]*/gi, "midboss"],
+    [/бридж\s+бафф[ауы]?/gi, "bridge buff"],
+    [/бафф\s+на\s+мосту/gi, "bridge buff"],
+    [/слот[\s-]машин[ауые]/gi, "Sinner's Sacrifice"],
+    [/лоу\s*хп/gi, "low hp"],
+    [/фулл?\s*хп/gi, "full hp"],
+    [/(?:на|с)\s+(?:одну\s+)?тычк[уи]/gi, "1 hp"],
+    [/на\s+один\s+хит/gi, "1 hp"],
+    [/(?:на|в)\s+кд/gi, "on cooldown"],
+    [/в\s+тильте/gi, "tilted"],
+    [/в\s+мили/gi, "in melee"],
+    [/с\s+руки/gi, "melee"],
+    [/под\s+вышк[уой]/gi, "under guardian"],
+    [/в\s+лесу/gi, "in jungle"],
+    [/из\s+леса/gi, "from jungle"],
+    [/с\s+фланга/gi, "from flank"],
+    [/гг\s+вп/gi, "ggwp"],
+    [/не\s+лезь(?:те)?/gi, "don't push in"],
+    [/не\s+дайв[ьи](?:те)?/gi, "don't dive"],
+    [/не\s+фид[ьи](?:те)?/gi, "don't feed"],
+    [/свап(?:немся|нись|нитесь)\s+лайн(?:ами|ом)?/gi, "swap lanes"],
+
+    [/абрамс[ауе]?/gi, "Abrams"],
+    [/бибоп[ауе]?/gi, "Bebop"],
+    [/динамо/gi, "Dynamo"],
+    [/талон[ауе]?/gi, "Grey Talon"],
+    [/хейз[ауе]?/gi, "Haze"],
+    [/инфернус[ауе]?/gi, "Infernus"],
+    [/айви/gi, "Ivy"],
+    [/кельвин[ауе]?/gi, "Kelvin"],
+    [/гейст[ауе]?/gi, "Lady Geist"],
+    [/л[эе]ш[ауе]?/gi, "Lash"],
+    [/мак?гиннис[ауе]?/gi, "McGinnis"],
+    [/мираж[ауе]?/gi, "Mirage"],
+    [/крилл[ауе]?/gi, "Mo and Krill"],
+    [/парадокс[ауе]?/gi, "Paradox"],
+    [/покет[ауе]?/gi, "Pocket"],
+    [/сев[еэ]н[ауе]?/gi, "Seven"],
+    [/шив[ауе]?/gi, "Shiv"],
+    [/виндикт[ауеы]/gi, "Vindicta"],
+    [/вискоус[ауе]?/gi, "Viscous"],
+    [/варден[ауе]?/gi, "Warden"],
+    [/в?рейс[ауе]?/gi, "Wraith"],
+    [/ямато/gi, "Yamato"],
+    [/калико/gi, "Calico"],
+    [/холл?идей[ауе]?/gi, "Holliday"],
+    [/синклер[ауе]?/gi, "Sinclair"],
+    [/вайпер[ауе]?/gi, "Vyper"],
+    [/билли/gi, "Billy"],
+    [/дорман[ауе]?/gi, "Doorman"],
+    [/дрифтер[ауе]?/gi, "Drifter"],
+    [/пейдж[ауе]?/gi, "Paige"],
+    [/виктор[ауе]?/gi, "Victor"],
+    [/венатор[ауе]?/gi, "Venator"],
+    [/грейвс[ауе]?/gi, "Graves"],
+    [/аполло/gi, "Apollo"],
+    [/селест[ауеы]/gi, "Celeste"],
+    [/рем[ауе]?/gi, "Rem"],
+
+    [/мидбосс[ауеомы]*/gi, "midboss"],
+    [/редж(?:ув(?:ик)?)?[ауеомы]*/gi, "rejuv"],
+    [/урн(?:а|у|ы|ой|е)/gi, "urn"],
+    [/(?:зел[её]нк|зел[её]н)(?:а|у|е|ой|ая|ую)/gi, "green lane"],
+    [/(?:ж[её]лтк|ж[её]лт)(?:а|у|е|ой|ая|ую)/gi, "yellow lane"],
+    [/(?:синьк|син)(?:а|у|е|ей|яя|юю)/gi, "blue lane"],
+    [/(?:зиплайн|зипк)[ауеы]*/gi, "zipline"],
+    [/волкер(?:ы|ов|ам)/gi, "walkers"],
+    [/волкер[ауе]?/gi, "walker"],
+    [/шрайн(?:ы|ов|ам)/gi, "shrines"],
+    [/шрайн[ауе]?/gi, "shrine"],
+    [/патрон[ауе]?/gi, "patron"],
+    [/гвард(?:иан)?(?:ы|ов|ам)/gi, "guardians"],
+    [/гвард(?:иан)?[ауе]?/gi, "guardian"],
+    [/вышк(?:у|а|е|и|ой)/gi, "guardian"],
+    [/синн?ер[ауы]?/gi, "Sinner's Sacrifice"],
+    [/крип(?:ы|ов|ам|ами|ах)/gi, "troopers"],
+    [/трупер(?:ы|ов|ам)/gi, "troopers"],
+    [/кемп(?:ы|ов|ам|а|у|е)?/gi, "camps"],
+    [/нейтрал(?:ы|ов|ам)/gi, "neutral camps"],
+    [/джангл[ауе]?/gi, "jungle"],
+    [/лес(?:а|у)?/gi, "jungle"],
+    [/шоп(?:а|е|у)?/gi, "shop"],
+    [/магаз(?:е|ин[ауе]?)?/gi, "shop"],
+    [/баз(?:у|е|а)/gi, "base"],
+    [/ящик(?:и|ов)/gi, "boxes"],
+    [/бокс(?:ы|ов)/gi, "boxes"],
+    [/завес(?:у|а|е|ой)/gi, "veil"],
+    [/мид(?:е|у)?/gi, "mid"],
+    [/лайн(?:а|е|у|ы)?/gi, "lane"],
+    [/лейн(?:а|е|у|ы)?/gi, "lane"],
+    [/руну|руны|руна/gi, "bridge buff"],
+
+    [/антихил[ау]?/gi, "anti-heal"],
+    [/хилб(?:ан|ейн)[ау]?/gi, "Healbane"],
+    [/сайленс[ау]?/gi, "silence"],
+    [/сало/gi, "silence"],
+    [/к[её]рс[ау]?/gi, "Curse"],
+    [/нокдаун[ау]?/gi, "Knockdown"],
+    [/дизарм[ау]?/gi, "disarm"],
+    [/рефреш(?:ер)?[ау]?/gi, "Refresher"],
+    [/(?:анстопп?абл|анстоп|бкб)/gi, "Unstoppable"],
+    [/эфирк[ауеи]/gi, "Ethereal Shift"],
+    [/спирит(?:ик)?[ауе]?/gi, "spirit"],
+    [/резист(?:ы|ов|а|у)?/gi, "resist"],
+    [/п[аэ]рр?и(?:ровать|ровал[аи]?|руй(?:те)?)?/gi, "parry"],
+    [/мили(?:шк[ауеи])?/gi, "melee"],
+    [/подкат(?:ом|е|у)?/gi, "slide"],
+    [/слайд(?:ом|е|ить)?/gi, "slide"],
+    [/д[эа]ш(?:и|ем|у)?/gi, "dash"],
+    [/х[еэ]дшот(?:ы|ов|а)?/gi, "headshot"],
+    [/станлок(?:е|а|у)?/gi, "stunlock"],
+    [/бурст(?:а|ит|ят|у)?/gi, "burst"],
+    [/дпс/gi, "dps"],
+    [/ваншот(?:нул[аи]?|ит|ят|а)?/gi, "one-shot"],
+    [/ультанул[аи]?/gi, "ulted"],
+    [/ультуй(?:те)?/gi, "use ult"],
+    [/ульт(?:а|у|ы|ой)?/gi, "ult"],
+    [/кд/gi, "cooldown"],
+    [/тп(?:шк[ауе])?/gi, "tp"],
+    [/хп/gi, "hp"],
+    [/лоу/gi, "low"],
+    [/фулл/gi, "full"],
+
+    [/(?:за|по|вы)?булл?ил[аи]?/gi, "bullied"],
+    [/(?:за|по)?булл?(?:ит|ят|им|ишь|ю)/gi, "bullying"],
+    [/(?:за|по|вы)?булл?(?:ить|ите|ь|ьте)/gi, "bully"],
+
+    [/(?:на|по)?фидил[аи]?/gi, "fed"],
+    [/фид(?:ит|ят|им|ишь|ю)/gi, "feeding"],
+    [/фидер(?:ы|а|у)?/gi, "feeder"],
+    [/(?:на|по)?фид(?:ить|ите|ь|ьте)?/gi, "feed"],
+
+    [/(?:за|по)?руинил[аи]?/gi, "threw"],
+    [/руин(?:ит|ят|им|ишь)/gi, "throwing"],
+    [/руинер(?:ы|а)?/gi, "griefer"],
+    [/(?:за)?руин(?:ить|ь|ьте)/gi, "throw"],
+
+    [/(?:на)?интил[аи]?/gi, "inted"],
+    [/инт(?:ит|ят|им)/gi, "inting"],
+    [/инт(?:ить)?/gi, "int"],
+
+    [/ливнул[аи]?/gi, "left"],
+    [/ливер(?:ы|а)?/gi, "leaver"],
+    [/лив(?:ать|ает|ают|ай)/gi, "leave"],
+
+    [/(?:за|по)?байтил[аи]?/gi, "baited"],
+    [/байт(?:ит|ят|им|ишь|ю)/gi, "baiting"],
+    [/(?:за|по)?байт(?:ить|ите|ь|ьте)?/gi, "bait"],
+
+    [/(?:за|по)?доджил[аи]?/gi, "dodged"],
+    [/додж(?:ит|ят|им|ишь|у)/gi, "dodging"],
+    [/(?:за|по)?додж(?:ить|ите|ь|ьте)?/gi, "dodge"],
+
+    [/(?:за|по)?кайтил[аи]?/gi, "kited"],
+    [/кайт(?:ит|ят|им|ишь|ю)/gi, "kiting"],
+    [/(?:за|по)?кайт(?:ить|ите|ь|ьте)?/gi, "kite"],
+
+    [/ро[ау]м(?:ит|ят|им|лю)/gi, "roaming"],
+    [/(?:по)?ро[ау]м(?:ить|ите|ь|ьте)?/gi, "roam"],
+    [/ротейт(?:ни(?:те)?|им|итесь)?/gi, "rotate"],
+    [/свап(?:нись|нитесь|немся)?/gi, "swap"],
+
+    [/(?:за|с|от|до)?пушил[аи]?/gi, "pushed"],
+    [/(?:за|с|от|до)?пуш(?:ит|ат|им|ишь|у)/gi, "pushing"],
+    [/(?:за|с|от|до)?пуш(?:ить|ите|ь|ьте)?/gi, "push"],
+
+    [/сплит(?:ит|ят|им|пуш\w*)/gi, "splitpushing"],
+    [/(?:по)?сплит(?:ить|пуш)?/gi, "splitpush"],
+
+    [/(?:за|от|по)?деф(?:ал[аи]?|нул[аи]?)/gi, "defended"],
+    [/(?:от)?деф(?:ает|ают|аем|аешь|аю)/gi, "defending"],
+    [/(?:за|от|по)?деф(?:ать|ай|айте|ь|ьте)?/gi, "defend"],
+
+    [/(?:за|по)?ган[гк](?:ал[аи]?|нул[аи]?)/gi, "ganked"],
+    [/ган[гк](?:ает|ают|аем|ует|уют)/gi, "ganking"],
+    [/(?:за|по)?ган[гк](?:ать|ай|айте|ни|ните|а|у|и)?/gi, "gank"],
+
+    [/(?:на|по|до)?фармил[аи]?/gi, "farmed"],
+    [/фарм(?:ит|ят|им|ишь|лю)/gi, "farming"],
+    [/перефарм(?:ил[аи]?|лен\w*)?/gi, "outfarmed"],
+    [/(?:на|по|до)?фарм(?:ить|ите|ь|ьте|а|у)?/gi, "farm"],
+
+    [/(?:по|от|за)?хилил[аи]?/gi, "healed"],
+    [/(?:по|от)?хил(?:ит|ят|им|ишь|ю)/gi, "healing"],
+    [/(?:по|от|за)?хил(?:ить|ите|ь|ьте|ни|ните|ка|ку|ки|а|у)?/gi, "heal"],
+
+    [/(?:за|по)?сейвил[аи]?/gi, "saved"],
+    [/сейв(?:ит|ят|им|ишь|лю)/gi, "saving"],
+    [/(?:за|по)?сейв(?:ить|ите|ь|ьте|и)?/gi, "save"],
+
+    [/(?:за|по)?станил[аи]?/gi, "stunned"],
+    [/(?:за|по)?стан(?:ить|ите|ь|ьте|ы)/gi, "stun"],
+    [/стан/gi, "stun"],
+
+    [/(?:с|за)?фокус(?:ить|ите|ь|ьте|им|ируй|ируйте)?/gi, "focus"],
+
+    [/(?:за)?дайвил[аи]?/gi, "dived"],
+    [/дайв(?:ит|ят|им)/gi, "diving"],
+    [/(?:за)?дайв(?:ить|ь|ьте)?/gi, "dive"],
+
+    [/зон(?:ит|ят|им)/gi, "zoning"],
+    [/(?:по)?зон(?:ить|ь|ьте)/gi, "zone"],
+
+    [/харасс?(?:ит|ят|им)/gi, "poking"],
+    [/(?:по)?харасс?(?:ить)?/gi, "poke"],
+    [/поук(?:ать|ай|ает|ают)?/gi, "poke"],
+
+    [/флан[гк](?:ует|уют|ает|ают)/gi, "flanking"],
+    [/флан[гк](?:ать|уй|а|е|у)?/gi, "flank"],
+    [/б[эе]кдор(?:ит|ят|ить)?/gi, "backdoor"],
+
+    [/чек(?:ни(?:те)?|ать|ай(?:те)?|нул[аи]?)/gi, "check"],
+    [/разменял(?:ись|ся)/gi, "traded"],
+    [/трейд(?:ить|им|а)?/gi, "trade"],
+    [/тимфайт(?:е|а|у|ы)?/gi, "teamfight"],
+    [/файт(?:е|а|у|ы|имся)?/gi, "fight"],
+    [/замес(?:е|а|у)?/gi, "teamfight"],
+    [/регруп(?:аемся|нитесь)?/gi, "group up"],
+    [/б[эе]к(?:ай(?:те)?|ни(?:те)?|аем)?/gi, "back"],
+    [/ресет(?:немся|нуться|аемся)?/gi, "reset"],
+    [/(?:мисс|сс)/gi, "missing"],
+
+    [/(?:за)?тащил[аи]?/gi, "carried"],
+    [/тащ(?:ит|у|им|ите)/gi, "carrying"],
+    [/(?:за)?тащ(?:ить|и)/gi, "carry"],
+    [/керр?и(?:ть|т)?/gi, "carry"],
+    [/соло/gi, "solo"],
+    [/контр(?:ит|ят|ить|пик)/gi, "counter"],
+    [/сноуболл(?:ит|ят|ить)?/gi, "snowball"],
+    [/(?:за)?тильт(?:овал[аи]?|анул[аи]?)/gi, "tilted"],
+    [/тильт(?:а|е|у)?/gi, "tilt"],
+
+    [/(?:за)?репорт(?:ни(?:те)?|ите|ь|ьте|им)?/gi, "report"],
+    [/смурф(?:ы|ит|а)?/gi, "smurf"],
+    [/читер(?:ы|а)?/gi, "cheater"],
+    [/аимбот(?:ом|а)?/gi, "aimbot"],
+    [/вх/gi, "wallhack"],
+    [/лага(?:ет|ю|ют|ло)/gi, "lagging"],
+    [/лаг(?:и|ов|ами)/gi, "lag"],
+    [/пинг(?:ует|а)?/gi, "ping"],
+    [/фпс/gi, "fps"],
+    [/крашнул(?:о|ся)?/gi, "crashed"],
+    [/дисконнект(?:нуло)?/gi, "disconnected"],
+    [/афк/gi, "afk"],
+    [/имб(?:а|овый|овая)/gi, "OP"],
+    [/изи/gi, "ez"],
+    [/гоу?/gi, "let's go"],
+    [/(?:сорян|ссорр?и|сорр?и)/gi, "sorry"],
+    [/(?:спс|пасиб(?:о|ки)?)/gi, "thanks"],
+    [/(?:пж|плиз|плз)/gi, "pls"],
+    [/хз/gi, "idk"],
+    [/нз/gi, "np"],
+    [/нт/gi, "nt"],
+    [/нс/gi, "ns"],
+    [/ггвп/gi, "ggwp"],
+    [/гг/gi, "gg"],
+    [/вп/gi, "wp"],
+    [/найс/gi, "nice"],
+    [/красав(?:а|чик|цы)/gi, "nice job"],
+    [/норм/gi, "good"],
+    [/чел(?:ик)?(?:и|ы|ов)/gi, "guys"],
+    [/чел(?:ик)?/gi, "dude"],
+    [/тип(?:ы|ов)/gi, "guys"],
+    [/бот(?:ы|ов)?/gi, "bot"],
+    [/нуб(?:ы|а)?/gi, "noob"],
+    [/рак(?:и|ов)?/gi, "noob"]
+];
+
+function applySlang(text) {
+    let res = text;
+    for (const [pattern, replacement] of SLANG_RULES) {
+        const wrapped = new RegExp("(^|[^\\u0400-\\u04FFa-zA-Z0-9_])(?:" + pattern.source + ")(?=$|[^\\u0400-\\u04FFa-zA-Z0-9_])", "gi");
+        res = res.replace(wrapped, "$1" + replacement);
+    }
+    return res;
+}
+
+async function translateGoogle(text) {
+    const url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=ru&tl=en&dt=t&q=" + encodeURIComponent(text);
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("Google HTTP " + res.status);
+    const data = await res.json();
+    let out = "";
+    if (data && data[0]) {
+        for (const seg of data[0]) {
+            if (seg && seg[0]) out += seg[0];
+        }
+    }
+    if (!out) throw new Error("Empty Google result");
+    return out;
+}
+
+async function translateMyMemory(text) {
+    const url = "https://api.mymemory.translated.net/get?q=" + encodeURIComponent(text) + "&langpair=ru|en";
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("MyMemory HTTP " + res.status);
+    const data = await res.json();
+    const out = data && data.responseData ? data.responseData.translatedText : "";
+    if (!out) throw new Error("Empty MyMemory result");
+    return out;
+}
+
+async function handleHash() {
+    const raw = (location.hash || "").replace(/^#/, "");
+    if (!raw || raw === lastHash) return;
+    lastHash = raw;
+
+    const sep = raw.indexOf("|");
+    if (sep === -1) return;
+
+    const reqId = raw.slice(0, sep);
+    let text = "";
+    try {
+        text = decodeURIComponent(raw.slice(sep + 1));
+    } catch (e) {
+        document.title = "ERR|" + reqId + "|decode";
+        return;
+    }
+
+    if (!text) return;
+
+    const prepared = applySlang(text);
+
+    if (!/[\u0400-\u04FF]/.test(prepared)) {
+        document.getElementById("log").textContent = text + " -> " + prepared;
+        document.title = "TR|" + reqId + "|" + prepared;
+        return;
+    }
+
+    try {
+        let translated = "";
+        try {
+            translated = await translateGoogle(prepared);
+        } catch (e1) {
+            translated = await translateMyMemory(prepared);
+        }
+        document.getElementById("log").textContent = text + " -> " + translated;
+        document.title = "TR|" + reqId + "|" + translated;
+    } catch (e2) {
+        document.getElementById("log").textContent = "ERROR: " + e2;
+        document.title = "ERR|" + reqId + "|net";
+    }
+}
+
+window.addEventListener("hashchange", handleHash);
+handleHash();
+</script>
+</body>
+</html>
