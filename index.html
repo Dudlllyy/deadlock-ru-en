@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="preconnect" href="https://translate.googleapis.com" crossorigin>
+<title>READY</title>
+</head>
+<body>
+<pre id="log">READY</pre>
+<script>
+let lastHash = "";
+const CACHE = new Map();
+
+function compileRules(raw) {
+    return raw.map(([pat, rep]) => [
+        new RegExp("(^|[^\\u0400-\\u04FFa-zA-Z0-9_])(?:" + pat + ")(?=$|[^\\u0400-\\u04FFa-zA-Z0-9_])", "gi"),
+        "$1" + rep
+    ]);
+}
+
+const RU_NORM = compileRules([
+    ["щас?", "сейчас"], ["ч[её]|шо", "что"], ["мб", "может быть"], ["кста?", "кстати"],
+    ["ток(?:а|о)?", "только"], ["ваще", "вообще"], ["поч", "почему"], ["норм", "нормально"],
+    ["катка", "игра"], ["катку", "игру"], ["катки", "игры"],
+    ["тима", "команда"], ["тиму", "команду"], ["тиме", "команде"],
+    ["тимейт(?:ы|ов|ам)?", "тиммейты"], ["инфа", "информация"], ["инфу", "информацию"],
+    ["дмг|дамаг[ау]?", "урон"], ["сек", "секунду"], ["риал|реал", "реально"],
+    ["имхо", "по моему мнению"], ["чзх", "что за хрень"]
+]);
+
+const SLANG = compileRules([
+
+    ["пизд[её]ж[ауе]?", "bullshit"], ["(?:на)?пизд(?:ел[аи]?|ит|ят|ишь)", "lying"],
+    ["пиздец|пздц", "fucked up"], ["хуйн[яюейи]|хня|херн[яюейи]|хрен[ьи]", "bullshit"],
+    ["похуй|пох|пофиг(?:у)?", "don't care"], ["нихуя|нифига", "nothing"],
+    ["нахуй|нах", "fuck off"], ["заебал[аи]?|заеб(?:ывает|ет|ёт)?|збл", "so annoying"],
+    ["заебись|збс", "awesome"], ["проебал[аи]?|про[её]б", "threw"],
+    ["разъ?ебал[аи]?|раз[её]б", "destroyed"], ["наебал[аи]?", "tricked"],
+    ["[ао]хуел[аи]?|[ао]хуеть|[ао]хуенн[оаяые]+", "insane"],
+    ["ебан(?:ый|ая|ое|ые|утый)?|ебат[ья]", "fucking"],
+    ["бл[яя]т[ья]?|бл[яя]д[ья]?|бля|блт|сук[аи]", "damn"],
+    ["долб[ао][её]б[ауы]?|у[её]б(?:ан|ок)[ауы]?|мудак[ауи]?", "idiot"],
+
+    ["мо\\s+и\\s+крилл[ауе]?", "Mo and Krill"], ["сер(?:ый|ого|ому)\\s+когот[ьяю]", "Grey Talon"],
+    ["маджестик\\s+лип[ау]?", "Majestic Leap"], ["фантом\\s+страйк[ау]?", "Phantom Strike"],
+    ["этериал\\s+шифт[ау]?", "Ethereal Shift"], ["варп\\s+стоун[ау]?", "Warp Stone"],
+    ["дивайн\\s+барьер[ау]?", "Divine Barrier"], ["мид\\s+босс[ауеомы]*", "midboss"],
+    ["бридж\\s+бафф[ауы]?|бафф\\s+на\\s+мосту", "bridge buff"],
+    ["слот[\\s-]машин[ауые]", "Sinner's Sacrifice"],
+    ["лоу\\s*хп", "low hp"], ["фулл?\\s*хп", "full hp"],
+    ["(?:на|с)\\s+(?:одну\\s+)?тычк[уи]|на\\s+один\\s+хит", "1 hp"],
+    ["(?:на|в)\\s+кд", "on cooldown"], ["в\\s+тильте", "tilted"],
+    ["в\\s+мили|с\\s+руки", "melee"], ["под\\s+вышк[уой]", "under guardian"],
+    ["в\\s+лесу", "in jungle"], ["из\\s+леса", "from jungle"],
+    ["с\\s+фланга", "from flank"], ["гг\\s+вп", "ggwp"],
+    ["не\\s+лезь(?:те)?", "don't push in"], ["не\\s+дайв[ьи](?:те)?", "don't dive"],
+    ["не\\s+фид[ьи](?:те)?", "don't feed"],
+
+    ["абрамс[ауе]?", "Abrams"], ["бибоп[ауе]?", "Bebop"], ["динамо", "Dynamo"],
+    ["талон[ауе]?", "Grey Talon"], ["хейз[ауе]?", "Haze"], ["инфернус[ауе]?", "Infernus"],
+    ["айви", "Ivy"], ["кельвин[ауе]?", "Kelvin"], ["гейст[ауе]?", "Lady Geist"],
+    ["л[эе]ш[ауе]?", "Lash"], ["мак?гиннис[ауе]?", "McGinnis"], ["мираж[ауе]?", "Mirage"],
+    ["крилл[ауе]?", "Mo and Krill"], ["парадокс[ауе]?", "Paradox"], ["покет[ауе]?", "Pocket"],
+    ["сев[еэ]н[ауе]?", "Seven"], ["шив[ауе]?", "Shiv"], ["виндикт[ауеы]", "Vindicta"],
+    ["вискоус[ауе]?", "Viscous"], ["варден[ауе]?", "Warden"], ["в?рейс[ауе]?", "Wraith"],
+    ["ямато", "Yamato"], ["калико", "Calico"], ["холл?идей[ауе]?", "Holliday"],
+    ["синклер[ауе]?", "Sinclair"], ["вайпер[ауе]?", "Vyper"], ["билли", "Billy"],
+    ["дорман[ауе]?", "Doorman"], ["дрифтер[ауе]?", "Drifter"], ["пейдж[ауе]?", "Paige"],
+    ["виктор[ауе]?", "Victor"], ["венатор[ауе]?", "Venator"], ["грейвс[ауе]?", "Graves"],
+    ["аполло", "Apollo"], ["селест[ауеы]", "Celeste"], ["рем[ауе]?", "Rem"],
+
+    ["мидбосс[ауеомы]*", "midboss"], ["редж(?:ув(?:ик)?)?[ауеомы]*", "rejuv"],
+    ["урн(?:а|у|ы|ой|е)", "urn"], ["(?:зел[её]нк|зел[её]н)(?:а|у|е|ой|ая|ую)", "green lane"],
+    ["(?:ж[её]лтк|ж[её]лт)(?:а|у|е|ой|ая|ую)", "yellow lane"],
+    ["(?:синьк|син)(?:а|у|е|ей|яя|юю)", "blue lane"],
+    ["(?:зиплайн|зипк)[ауеы]*", "zipline"], ["волкер(?:ы|ов|ам)", "walkers"], ["волкер[ауе]?", "walker"],
+    ["шрайн(?:ы|ов|ам)", "shrines"], ["шрайн[ауе]?", "shrine"], ["патрон[ауе]?", "patron"],
+    ["гвард(?:иан)?(?:ы|ов|ам)", "guardians"], ["гвард(?:иан)?[ауе]?|вышк(?:у|а|е|и|ой)", "guardian"],
+    ["синн?ер[ауы]?", "Sinner's Sacrifice"], ["крип(?:ы|ов|ам|ами|ах)|трупер(?:ы|ов|ам)", "troopers"],
+    ["кемп(?:ы|ов|ам|а|у|е)?", "camps"], ["нейтрал(?:ы|ов|ам)", "neutral camps"],
+    ["джангл[ауе]?|лес(?:а|у)?", "jungle"], ["шоп(?:а|е|у)?|магаз(?:е|ин[ауе]?)?", "shop"],
+    ["баз(?:у|е|а)", "base"], ["ящик(?:и|ов)|бокс(?:ы|ов)", "boxes"], ["завес(?:у|а|е|ой)", "veil"],
+    ["мид(?:е|у)?", "mid"], ["л[ае]йн(?:а|е|у|ы)?", "lane"], ["руну|руны|руна", "bridge buff"],
+    ["антихил[ау]?", "anti-heal"], ["хилб(?:ан|ейн)[ау]?", "Healbane"],
+    ["сайленс[ау]?|сало", "silence"], ["к[её]рс[ау]?", "Curse"], ["нокдаун[ау]?", "Knockdown"],
+    ["дизарм[ау]?", "disarm"], ["рефреш(?:ер)?[ау]?", "Refresher"],
+    ["анстопп?абл|анстоп|бкб", "Unstoppable"], ["эфирк[ауеи]", "Ethereal Shift"],
+    ["спирит(?:ик)?[ауе]?", "spirit"], ["резист(?:ы|ов|а|у)?", "resist"],
+    ["п[аэ]рр?и(?:ровать|ровал[аи]?|руй(?:те)?)?", "parry"], ["мили(?:шк[ауеи])?", "melee"],
+    ["подкат(?:ом|е|у)?|слайд(?:ом|е|ить)?", "slide"], ["д[эа]ш(?:и|ем|у)?", "dash"],
+    ["х[еэ]дшот(?:ы|ов|а)?", "headshot"], ["станлок(?:е|а|у)?", "stunlock"],
+    ["бурст(?:а|ит|ят|у)?", "burst"], ["дпс", "dps"],
+    ["ваншот(?:нул[аи]?|ит|ят|а)?", "one-shot"],
+    ["ультанул[аи]?", "ulted"], ["ультуй(?:те)?", "use ult"], ["ульт(?:а|у|ы|ой)?", "ult"],
+    ["кд", "cooldown"], ["тп(?:шк[ауе])?", "tp"], ["хп", "hp"], ["лоу", "low"], ["фулл", "full"],
+
+    ["(?:за|по|вы)?булл?ил[аи]?", "bullied"], ["(?:за|по)?булл?(?:ит|ят|им|ишь|ю)", "bullying"], ["(?:за|по|вы)?булл?(?:ить|ите|ь|ьте)", "bully"],
+    ["(?:на|по)?фидил[аи]?", "fed"], ["фид(?:ит|ят|им|ишь|ю)", "feeding"], ["фидер(?:ы|а|у)?", "feeder"], ["(?:на|по)?фид(?:ить|ите|ь|ьте)?", "feed"],
+    ["(?:за|по)?руинил[аи]?", "threw"], ["руин(?:ит|ят|им|ишь)", "throwing"], ["руинер(?:ы|а)?", "griefer"], ["(?:за)?руин(?:ить|ь|ьте)", "throw"],
+    ["(?:на)?интил[аи]?", "inted"], ["инт(?:ит|ят|им)", "inting"], ["инт(?:ить)?", "int"],
+    ["ливнул[аи]?", "left"], ["ливер(?:ы|а)?", "leaver"], ["лив(?:ать|ает|ают|ай)", "leave"],
+    ["(?:за|по)?байтил[аи]?", "baited"], ["байт(?:ит|ят|им|ишь|ю)", "baiting"], ["(?:за|по)?байт(?:ить|ите|ь|ьте)?", "bait"],
+    ["(?:за|по)?доджил[аи]?", "dodged"], ["додж(?:ит|ят|им|ишь|у)", "dodging"], ["(?:за|по)?додж(?:ить|ите|ь|ьте)?", "dodge"],
+    ["(?:за|по)?кайтил[аи]?", "kited"], ["кайт(?:ит|ят|им|ишь|ю)", "kiting"], ["(?:за|по)?кайт(?:ить|ите|ь|ьте)?", "kite"],
+    ["ро[ау]м(?:ит|ят|им|лю)", "roaming"], ["(?:по)?ро[ау]м(?:ить|ите|ь|ьте)?", "roam"],
+    ["ротейт(?:ни(?:те)?|им|итесь)?", "rotate"], ["свап(?:нись|нитесь|немся)?", "swap"],
+    ["(?:за|с|от|до)?пушил[аи]?", "pushed"], ["(?:за|с|от|до)?пуш(?:ит|ат|им|ишь|у)", "pushing"], ["(?:за|с|от|до)?пуш(?:ить|ите|ь|ьте)?", "push"],
+    ["сплит(?:ит|ят|им|пуш\\w*)", "splitpushing"], ["(?:по)?сплит(?:ить|пуш)?", "splitpush"],
+    ["(?:за|от|по)?деф(?:ал[аи]?|нул[аи]?)", "defended"], ["(?:от)?деф(?:ает|ают|аем|аешь|аю)", "defending"], ["(?:за|от|по)?деф(?:ать|ай|айте|ь|ьте)?", "defend"],
+    ["(?:за|по)?ган[гк](?:ал[аи]?|нул[аи]?)", "ganked"], ["ган[гк](?:ает|ают|аем|ует|уют)", "ganking"], ["(?:за|по)?ган[гк](?:ать|ай|айте|ни|ните|а|у|и)?", "gank"],
+    ["(?:на|по|до)?фармил[аи]?", "farmed"], ["фарм(?:ит|ят|им|ишь|лю)", "farming"], ["перефарм(?:ил[аи]?|лен\\w*)?", "outfarmed"], ["(?:на|по|до)?фарм(?:ить|ите|ь|ьте|а|у)?", "farm"],
+    ["(?:по|от|за)?хилил[аи]?", "healed"], ["(?:по|от)?хил(?:ит|ят|им|ишь|ю)", "healing"], ["(?:по|от|за)?хил(?:ить|ите|ь|ьте|ни|ните|ка|ку|ки|а|у)?", "heal"],
+    ["(?:за|по)?сейвил[аи]?", "saved"], ["сейв(?:ит|ят|им|ишь|лю)", "saving"], ["(?:за|по)?сейв(?:ить|ите|ь|ьте|и)?", "save"],
+    ["(?:за|по)?станил[аи]?", "stunned"], ["(?:за|по)?стан(?:ить|ите|ь|ьте|ы)|стан", "stun"],
+    ["(?:с|за)?фокус(?:ить|ите|ь|ьте|им|ируй|ируйте)?", "focus"],
+    ["(?:за)?дайвил[аи]?", "dived"], ["дайв(?:ит|ят|им)", "diving"], ["(?:за)?дайв(?:ить|ь|ьте)?", "dive"],
+    ["зон(?:ит|ят|им)", "zoning"], ["(?:по)?зон(?:ить|ь|ьте)", "zone"],
+    ["харасс?(?:ит|ят|им)", "poking"], ["(?:по)?харасс?(?:ить)?|поук(?:ать|ай|ает|ают)?", "poke"],
+    ["флан[гк](?:ует|уют|ает|ают)", "flanking"], ["флан[гк](?:ать|уй|а|е|у)?", "flank"],
+    ["б[эе]кдор(?:ит|ят|ить)?", "backdoor"], ["чек(?:ни(?:те)?|ать|ай(?:те)?|нул[аи]?)", "check"],
+    ["разменял(?:ись|ся)", "traded"], ["трейд(?:ить|им|а)?", "trade"],
+    ["тимфайт(?:е|а|у|ы)?|замес(?:е|а|у)?", "teamfight"], ["файт(?:е|а|у|ы|имся)?", "fight"],
+    ["регруп(?:аемся|нитесь)?", "group up"], ["б[эе]к(?:ай(?:те)?|ни(?:те)?|аем)?", "back"],
+    ["ресет(?:немся|нуться|аемся)?", "reset"], ["мисс|сс", "missing"],
+    ["(?:за)?тащил[аи]?", "carried"], ["тащ(?:ит|у|им|ите)", "carrying"], ["(?:за)?тащ(?:ить|и)|керр?и(?:ть|т)?", "carry"],
+    ["соло", "solo"], ["контр(?:ит|ят|ить|пик)", "counter"], ["сноуболл(?:ит|ят|ить)?", "snowball"],
+    ["(?:за)?тильт(?:овал[аи]?|анул[аи]?)", "tilted"], ["тильт(?:а|е|у)?", "tilt"],
+    ["(?:за)?репорт(?:ни(?:те)?|ите|ь|ьте|им)?", "report"],
+    ["смурф(?:ы|ит|а)?", "smurf"], ["читер(?:ы|а)?", "cheater"], ["аимбот(?:ом|а)?", "aimbot"], ["вх", "wallhack"],
+    ["лага(?:ет|ю|ют|ло)", "lagging"], ["лаг(?:и|ов|ами)", "lag"], ["пинг(?:ует|а)?", "ping"], ["фпс", "fps"],
+    ["крашнул(?:о|ся)?", "crashed"], ["дисконнект(?:нуло)?", "disconnected"], ["афк", "afk"],
+    ["имб(?:а|овый|овая)", "OP"], ["изи", "ez"], ["гоу?", "let's go"],
+    ["сорян|ссорр?и|сорр?и", "sorry"], ["спс|пасиб(?:о|ки)?", "thanks"],
+    ["пж|плиз|плз", "pls"], ["хз", "idk"], ["нз", "np"], ["нт", "nt"], ["нс", "ns"],
+    ["ггвп", "ggwp"], ["гг", "gg"], ["вп", "wp"], ["найс", "nice"], ["красав(?:а|чик|цы)", "nice job"],
+    ["чел(?:ик)?(?:и|ы|ов)|тип(?:ы|ов)", "guys"], ["чел(?:ик)?", "dude"],
+    ["бот(?:ы|ов)?", "bot"], ["нуб(?:ы|а)?|рак(?:и|ов)?", "noob"]
+]);
+
+function isAllCaps(str) {
+    const letters = str.match(/[A-Za-z\u0400-\u04FF]/g);
+    if (!letters || letters.length < 3) return false;
+    let upper = 0;
+    for (const ch of letters) {
+        if (ch === ch.toUpperCase() && ch !== ch.toLowerCase()) upper++;
+    }
+    return (upper / letters.length) >= 0.75;
+}
+
+function preprocess(text) {
+    let res = text.toLowerCase();
+    for (const [re, rep] of RU_NORM) res = res.replace(re, rep);
+    for (const [re, rep] of SLANG) res = res.replace(re, rep);
+    return res;
+}
+
+async function translateGoogle(text) {
+    const res = await fetch("https://translate.googleapis.com/translate_a/single?client=gtx&sl=ru&tl=en&dt=t&q=" + encodeURIComponent(text));
+    if (!res.ok) throw new Error("G" + res.status);
+    const data = await res.json();
+    let out = "";
+    if (data && data[0]) {
+        for (const seg of data[0]) if (seg && seg[0]) out += seg[0];
+    }
+    if (!out) throw new Error("Empty");
+    return out;
+}
+
+async function translateMyMemory(text) {
+    const res = await fetch("https://api.mymemory.translated.net/get?q=" + encodeURIComponent(text) + "&langpair=ru|en");
+    if (!res.ok) throw new Error("M" + res.status);
+    const data = await res.json();
+    const out = data && data.responseData ? data.responseData.translatedText : "";
+    if (!out) throw new Error("Empty");
+    return out;
+}
+
+async function handleHash() {
+    const raw = (location.hash || "").replace(/^#/, "");
+    if (!raw || raw === lastHash) return;
+    lastHash = raw;
+
+    const sep = raw.indexOf("|");
+    if (sep === -1) return;
+
+    const reqId = raw.slice(0, sep);
+    let text = "";
+    try { text = decodeURIComponent(raw.slice(sep + 1)); }
+    catch (e) { document.title = "ERR|" + reqId + "|decode"; return; }
+    if (!text) return;
+
+    const shout = isAllCaps(text);
+    const key = text.toLowerCase();
+
+    if (CACHE.has(key)) {
+        const cached = shout ? CACHE.get(key).toUpperCase() : CACHE.get(key);
+        document.getElementById("log").textContent = "[CACHE] " + text + " -> " + cached;
+        document.title = "TR|" + reqId + "|" + cached;
+        return;
+    }
+
+    const prepared = preprocess(text);
+    if (!/[\u0400-\u04FF]/.test(prepared)) {
+        CACHE.set(key, prepared);
+        const out = shout ? prepared.toUpperCase() : prepared;
+        document.getElementById("log").textContent = text + " -> " + out;
+        document.title = "TR|" + reqId + "|" + out;
+        return;
+    }
+
+    try {
+        let translated = "";
+        try {
+            translated = await translateGoogle(prepared);
+            if (/[\u0400-\u04FF]/.test(translated)) {
+                const backup = await translateMyMemory(prepared);
+                if (backup && !/[\u0400-\u04FF]/.test(backup)) translated = backup;
+            }
+        } catch (e1) {
+            translated = await translateMyMemory(prepared);
+        }
+        CACHE.set(key, translated);
+        const out = shout ? translated.toUpperCase() : translated;
+        document.getElementById("log").textContent = text + " -> " + out;
+        document.title = "TR|" + reqId + "|" + out;
+    } catch (e2) {
+        document.getElementById("log").textContent = "ERROR: " + e2;
+        document.title = "ERR|" + reqId + "|net";
+    }
+}
+
+window.addEventListener("hashchange", handleHash);
+handleHash();
+</script>
+</body>
+</html>
