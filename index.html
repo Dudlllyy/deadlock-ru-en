@@ -3,13 +3,66 @@
 <head>
 <meta charset="utf-8">
 <link rel="preconnect" href="https://translate.googleapis.com" crossorigin>
+<link rel="preconnect" href="https://api.groq.com" crossorigin>
+<link rel="preconnect" href="https://generativelanguage.googleapis.com" crossorigin>
 <title>READY</title>
 </head>
 <body>
 <pre id="log">READY</pre>
 <script>
 let lastHash = "";
-const CACHE = new Map();
+const LS_MODE = "dl_ru_mode";
+const LS_KEY = "dl_ru_apikey";
+const LS_CACHE = "dl_ru_cache_v2";
+const CACHE_LIMIT = 200;
+
+const AI_SYSTEM_PROMPT =
+    "You translate Russian Deadlock (Valve game) chat messages into short, natural, casual English gamer chat. " +
+    "Use authentic English gamer slang when it fits the tone (e.g. good shit, dogshit, batshit, throw, int, mb, wp, midboss, rejuv, urn, green/blue/yellow lane, walker, patron, vibecoded). " +
+    "Keep the exact meaning, emotion, and profanity level. Output ONLY the translated English text on a single line. No quotes, no explanations.";
+
+const GROQ_MODELS = ["openai/gpt-oss-20b", "qwen/qwen3.8-27b", "openai/gpt-oss-120b"];
+const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash"];
+
+function lsGet(k, def) {
+    try { const v = localStorage.getItem(k); return v !== null ? v : def; } catch (e) { return def; }
+}
+function lsSet(k, v) {
+    try { localStorage.setItem(k, v); } catch (e) {}
+}
+function lsDel(k) {
+    try { localStorage.removeItem(k); } catch (e) {}
+}
+
+let CACHE = {};
+try { CACHE = JSON.parse(lsGet(LS_CACHE, "{}")) || {}; } catch (e) { CACHE = {}; }
+
+function saveCache(key, val) {
+    CACHE[key] = val;
+    const keys = Object.keys(CACHE);
+    if (keys.length > CACHE_LIMIT) {
+        delete CACHE[keys[0]];
+    }
+    lsSet(LS_CACHE, JSON.stringify(CACHE));
+}
+
+function clearCache() {
+    CACHE = {};
+    lsDel(LS_CACHE);
+}
+
+function getProvider(key) {
+    if (!key) return "GOOGLE";
+    if (key.startsWith("gsk_")) return "GROQ";
+    if (key.startsWith("AIza")) return "GEMINI";
+    return "GOOGLE";
+}
+
+function emitConfig(seq) {
+    const mode = lsGet(LS_MODE, "AUTO");
+    const prov = getProvider(lsGet(LS_KEY, ""));
+    document.title = "CFG|" + seq + "|" + mode + "|" + prov;
+}
 
 function compileRules(raw) {
     return raw.map(([pat, rep]) => [
@@ -19,43 +72,23 @@ function compileRules(raw) {
 }
 
 const RU_NORM = compileRules([
-    ["щас?", "сейчас"], ["ч[её]|шо", "что"], ["мб", "может быть"], ["кста?", "кстати"],
-    ["ток(?:а|о)?", "только"], ["ваще", "вообще"], ["поч", "почему"], ["норм", "нормально"],
-    ["катка", "игра"], ["катку", "игру"], ["катки", "игры"],
-    ["тима", "команда"], ["тиму", "команду"], ["тиме", "команде"],
-    ["тимейт(?:ы|ов|ам)?", "тиммейты"], ["инфа", "информация"], ["инфу", "информацию"],
-    ["дмг|дамаг[ау]?", "урон"], ["сек", "секунду"], ["риал|реал", "реально"],
-    ["имхо", "по моему мнению"], ["чзх", "что за хрень"]
+    ["[её]п?тв[ао]ю\\s+мат[ья]|[её]б\\s+тв[ао]ю\\s+мат[ья]", "чёрт возьми"],
+    ["ебат[ья]\\s+(?:мой\\s+|в\\s+)рот", "вот это жесть"],
+    ["сук[аи]\\s+бл[яя](?:т[ья]?|д[ья]?)?", "чёрт возьми"],
+    ["пздц", "пиздец"], ["пизд[её]ж[ауе]?", "враньё"], ["блт", "блять"],
+    ["хня", "хрень"], ["пох", "похуй"], ["нах", "нахуй"], ["збс", "отлично"],
+    ["збл", "заебал"], ["щас?", "сейчас"], ["ч[её]|шо", "что"], ["мб", "может быть"],
+    ["кста?", "кстати"], ["ток(?:а|о)?", "только"], ["ваще", "вообще"],
+    ["поч", "почему"], ["норм", "нормально"], ["катка", "игра"], ["катку", "игру"],
+    ["тима", "команда"], ["тиму", "команду"], ["тимейт(?:ы|ов|ам)?", "тиммейты"],
+    ["инфа", "информация"], ["дмг|дамаг[ау]?", "урон"], ["сек", "секунду"],
+    ["риал|реал", "реально"], ["чзх", "что за хрень"]
 ]);
 
 const SLANG = compileRules([
-
-    ["пизд[её]ж[ауе]?", "bullshit"], ["(?:на)?пизд(?:ел[аи]?|ит|ят|ишь)", "lying"],
-    ["пиздец|пздц", "fucked up"], ["хуйн[яюейи]|хня|херн[яюейи]|хрен[ьи]", "bullshit"],
-    ["похуй|пох|пофиг(?:у)?", "don't care"], ["нихуя|нифига", "nothing"],
-    ["нахуй|нах", "fuck off"], ["заебал[аи]?|заеб(?:ывает|ет|ёт)?|збл", "so annoying"],
-    ["заебись|збс", "awesome"], ["проебал[аи]?|про[её]б", "threw"],
-    ["разъ?ебал[аи]?|раз[её]б", "destroyed"], ["наебал[аи]?", "tricked"],
-    ["[ао]хуел[аи]?|[ао]хуеть|[ао]хуенн[оаяые]+", "insane"],
-    ["ебан(?:ый|ая|ое|ые|утый)?|ебат[ья]", "fucking"],
-    ["бл[яя]т[ья]?|бл[яя]д[ья]?|бля|блт|сук[аи]", "damn"],
-    ["долб[ао][её]б[ауы]?|у[её]б(?:ан|ок)[ауы]?|мудак[ауи]?", "idiot"],
-
-    ["мо\\s+и\\s+крилл[ауе]?", "Mo and Krill"], ["сер(?:ый|ого|ому)\\s+когот[ьяю]", "Grey Talon"],
-    ["маджестик\\s+лип[ау]?", "Majestic Leap"], ["фантом\\s+страйк[ау]?", "Phantom Strike"],
-    ["этериал\\s+шифт[ау]?", "Ethereal Shift"], ["варп\\s+стоун[ау]?", "Warp Stone"],
-    ["дивайн\\s+барьер[ау]?", "Divine Barrier"], ["мид\\s+босс[ауеомы]*", "midboss"],
-    ["бридж\\s+бафф[ауы]?|бафф\\s+на\\s+мосту", "bridge buff"],
-    ["слот[\\s-]машин[ауые]", "Sinner's Sacrifice"],
-    ["лоу\\s*хп", "low hp"], ["фулл?\\s*хп", "full hp"],
-    ["(?:на|с)\\s+(?:одну\\s+)?тычк[уи]|на\\s+один\\s+хит", "1 hp"],
-    ["(?:на|в)\\s+кд", "on cooldown"], ["в\\s+тильте", "tilted"],
-    ["в\\s+мили|с\\s+руки", "melee"], ["под\\s+вышк[уой]", "under guardian"],
-    ["в\\s+лесу", "in jungle"], ["из\\s+леса", "from jungle"],
-    ["с\\s+фланга", "from flank"], ["гг\\s+вп", "ggwp"],
-    ["не\\s+лезь(?:те)?", "don't push in"], ["не\\s+дайв[ьи](?:те)?", "don't dive"],
-    ["не\\s+фид[ьи](?:те)?", "don't feed"],
-
+    ["(?:на)?вайбкодил[аи]?", "vibecoded"], ["вайбкод(?:ит|ят|им|ить)?", "vibecode"],
+    ["мо\\s+и\\s+крилл[ауе]?", "Mo and Krill"], ["мид\\s+босс[ауеомы]*", "midboss"],
+    ["лоу\\s*хп", "low hp"], ["фулл?\\s*хп", "full hp"], ["(?:на|в)\\s+кд", "on cooldown"],
     ["абрамс[ауе]?", "Abrams"], ["бибоп[ауе]?", "Bebop"], ["динамо", "Dynamo"],
     ["талон[ауе]?", "Grey Talon"], ["хейз[ауе]?", "Haze"], ["инфернус[ауе]?", "Infernus"],
     ["айви", "Ivy"], ["кельвин[ауе]?", "Kelvin"], ["гейст[ауе]?", "Lady Geist"],
@@ -68,110 +101,130 @@ const SLANG = compileRules([
     ["дорман[ауе]?", "Doorman"], ["дрифтер[ауе]?", "Drifter"], ["пейдж[ауе]?", "Paige"],
     ["виктор[ауе]?", "Victor"], ["венатор[ауе]?", "Venator"], ["грейвс[ауе]?", "Graves"],
     ["аполло", "Apollo"], ["селест[ауеы]", "Celeste"], ["рем[ауе]?", "Rem"],
-
     ["мидбосс[ауеомы]*", "midboss"], ["редж(?:ув(?:ик)?)?[ауеомы]*", "rejuv"],
-    ["урн(?:а|у|ы|ой|е)", "urn"], ["(?:зел[её]нк|зел[её]н)(?:а|у|е|ой|ая|ую)", "green lane"],
+    ["урн(?:а|у|ы|ой|е)", "urn"],
+    ["(?:зел[её]нк|зел[её]н)(?:а|у|е|ой|ая|ую)", "green lane"],
     ["(?:ж[её]лтк|ж[её]лт)(?:а|у|е|ой|ая|ую)", "yellow lane"],
     ["(?:синьк|син)(?:а|у|е|ей|яя|юю)", "blue lane"],
-    ["(?:зиплайн|зипк)[ауеы]*", "zipline"], ["волкер(?:ы|ов|ам)", "walkers"], ["волкер[ауе]?", "walker"],
-    ["шрайн(?:ы|ов|ам)", "shrines"], ["шрайн[ауе]?", "shrine"], ["патрон[ауе]?", "patron"],
-    ["гвард(?:иан)?(?:ы|ов|ам)", "guardians"], ["гвард(?:иан)?[ауе]?|вышк(?:у|а|е|и|ой)", "guardian"],
-    ["синн?ер[ауы]?", "Sinner's Sacrifice"], ["крип(?:ы|ов|ам|ами|ах)|трупер(?:ы|ов|ам)", "troopers"],
-    ["кемп(?:ы|ов|ам|а|у|е)?", "camps"], ["нейтрал(?:ы|ов|ам)", "neutral camps"],
-    ["джангл[ауе]?|лес(?:а|у)?", "jungle"], ["шоп(?:а|е|у)?|магаз(?:е|ин[ауе]?)?", "shop"],
-    ["баз(?:у|е|а)", "base"], ["ящик(?:и|ов)|бокс(?:ы|ов)", "boxes"], ["завес(?:у|а|е|ой)", "veil"],
-    ["мид(?:е|у)?", "mid"], ["л[ае]йн(?:а|е|у|ы)?", "lane"], ["руну|руны|руна", "bridge buff"],
-    ["антихил[ау]?", "anti-heal"], ["хилб(?:ан|ейн)[ау]?", "Healbane"],
-    ["сайленс[ау]?|сало", "silence"], ["к[её]рс[ау]?", "Curse"], ["нокдаун[ау]?", "Knockdown"],
-    ["дизарм[ау]?", "disarm"], ["рефреш(?:ер)?[ау]?", "Refresher"],
-    ["анстопп?абл|анстоп|бкб", "Unstoppable"], ["эфирк[ауеи]", "Ethereal Shift"],
-    ["спирит(?:ик)?[ауе]?", "spirit"], ["резист(?:ы|ов|а|у)?", "resist"],
-    ["п[аэ]рр?и(?:ровать|ровал[аи]?|руй(?:те)?)?", "parry"], ["мили(?:шк[ауеи])?", "melee"],
-    ["подкат(?:ом|е|у)?|слайд(?:ом|е|ить)?", "slide"], ["д[эа]ш(?:и|ем|у)?", "dash"],
-    ["х[еэ]дшот(?:ы|ов|а)?", "headshot"], ["станлок(?:е|а|у)?", "stunlock"],
-    ["бурст(?:а|ит|ят|у)?", "burst"], ["дпс", "dps"],
-    ["ваншот(?:нул[аи]?|ит|ят|а)?", "one-shot"],
+    ["(?:зиплайн|зипк)[ауеы]*", "zipline"], ["волкер(?:ы|ов|ам)?", "walker"],
+    ["шрайн(?:ы|ов|ам)?", "shrine"], ["патрон[ауе]?", "patron"],
+    ["гвард(?:иан)?[ауеы]*|вышк(?:у|а|е|и|ой)", "guardian"],
+    ["крип(?:ы|ов|ам)?|трупер(?:ы|ов|ам)?", "troopers"], ["кемп(?:ы|ов|ам|а|у)?", "camps"],
+    ["мид(?:е|у)?", "mid"], ["антихил[ау]?", "anti-heal"], ["сайленс[ау]?|сало", "silence"],
+    ["к[её]рс[ау]?", "Curse"], ["нокдаун[ау]?", "Knockdown"], ["анстопп?абл|бкб", "Unstoppable"],
     ["ультанул[аи]?", "ulted"], ["ультуй(?:те)?", "use ult"], ["ульт(?:а|у|ы|ой)?", "ult"],
-    ["кд", "cooldown"], ["тп(?:шк[ауе])?", "tp"], ["хп", "hp"], ["лоу", "low"], ["фулл", "full"],
-
+    ["кд", "cooldown"], ["тп(?:шк[ауе])?", "tp"], ["хп", "hp"],
     ["(?:за|по|вы)?булл?ил[аи]?", "bullied"], ["(?:за|по)?булл?(?:ит|ят|им|ишь|ю)", "bullying"], ["(?:за|по|вы)?булл?(?:ить|ите|ь|ьте)", "bully"],
-    ["(?:на|по)?фидил[аи]?", "fed"], ["фид(?:ит|ят|им|ишь|ю)", "feeding"], ["фидер(?:ы|а|у)?", "feeder"], ["(?:на|по)?фид(?:ить|ите|ь|ьте)?", "feed"],
-    ["(?:за|по)?руинил[аи]?", "threw"], ["руин(?:ит|ят|им|ишь)", "throwing"], ["руинер(?:ы|а)?", "griefer"], ["(?:за)?руин(?:ить|ь|ьте)", "throw"],
-    ["(?:на)?интил[аи]?", "inted"], ["инт(?:ит|ят|им)", "inting"], ["инт(?:ить)?", "int"],
-    ["ливнул[аи]?", "left"], ["ливер(?:ы|а)?", "leaver"], ["лив(?:ать|ает|ают|ай)", "leave"],
-    ["(?:за|по)?байтил[аи]?", "baited"], ["байт(?:ит|ят|им|ишь|ю)", "baiting"], ["(?:за|по)?байт(?:ить|ите|ь|ьте)?", "bait"],
-    ["(?:за|по)?доджил[аи]?", "dodged"], ["додж(?:ит|ят|им|ишь|у)", "dodging"], ["(?:за|по)?додж(?:ить|ите|ь|ьте)?", "dodge"],
-    ["(?:за|по)?кайтил[аи]?", "kited"], ["кайт(?:ит|ят|им|ишь|ю)", "kiting"], ["(?:за|по)?кайт(?:ить|ите|ь|ьте)?", "kite"],
-    ["ро[ау]м(?:ит|ят|им|лю)", "roaming"], ["(?:по)?ро[ау]м(?:ить|ите|ь|ьте)?", "roam"],
-    ["ротейт(?:ни(?:те)?|им|итесь)?", "rotate"], ["свап(?:нись|нитесь|немся)?", "swap"],
-    ["(?:за|с|от|до)?пушил[аи]?", "pushed"], ["(?:за|с|от|до)?пуш(?:ит|ат|им|ишь|у)", "pushing"], ["(?:за|с|от|до)?пуш(?:ить|ите|ь|ьте)?", "push"],
-    ["сплит(?:ит|ят|им|пуш\\w*)", "splitpushing"], ["(?:по)?сплит(?:ить|пуш)?", "splitpush"],
-    ["(?:за|от|по)?деф(?:ал[аи]?|нул[аи]?)", "defended"], ["(?:от)?деф(?:ает|ают|аем|аешь|аю)", "defending"], ["(?:за|от|по)?деф(?:ать|ай|айте|ь|ьте)?", "defend"],
-    ["(?:за|по)?ган[гк](?:ал[аи]?|нул[аи]?)", "ganked"], ["ган[гк](?:ает|ают|аем|ует|уют)", "ganking"], ["(?:за|по)?ган[гк](?:ать|ай|айте|ни|ните|а|у|и)?", "gank"],
-    ["(?:на|по|до)?фармил[аи]?", "farmed"], ["фарм(?:ит|ят|им|ишь|лю)", "farming"], ["перефарм(?:ил[аи]?|лен\\w*)?", "outfarmed"], ["(?:на|по|до)?фарм(?:ить|ите|ь|ьте|а|у)?", "farm"],
-    ["(?:по|от|за)?хилил[аи]?", "healed"], ["(?:по|от)?хил(?:ит|ят|им|ишь|ю)", "healing"], ["(?:по|от|за)?хил(?:ить|ите|ь|ьте|ни|ните|ка|ку|ки|а|у)?", "heal"],
-    ["(?:за|по)?сейвил[аи]?", "saved"], ["сейв(?:ит|ят|им|ишь|лю)", "saving"], ["(?:за|по)?сейв(?:ить|ите|ь|ьте|и)?", "save"],
-    ["(?:за|по)?станил[аи]?", "stunned"], ["(?:за|по)?стан(?:ить|ите|ь|ьте|ы)|стан", "stun"],
-    ["(?:с|за)?фокус(?:ить|ите|ь|ьте|им|ируй|ируйте)?", "focus"],
-    ["(?:за)?дайвил[аи]?", "dived"], ["дайв(?:ит|ят|им)", "diving"], ["(?:за)?дайв(?:ить|ь|ьте)?", "dive"],
-    ["зон(?:ит|ят|им)", "zoning"], ["(?:по)?зон(?:ить|ь|ьте)", "zone"],
-    ["харасс?(?:ит|ят|им)", "poking"], ["(?:по)?харасс?(?:ить)?|поук(?:ать|ай|ает|ают)?", "poke"],
-    ["флан[гк](?:ует|уют|ает|ают)", "flanking"], ["флан[гк](?:ать|уй|а|е|у)?", "flank"],
-    ["б[эе]кдор(?:ит|ят|ить)?", "backdoor"], ["чек(?:ни(?:те)?|ать|ай(?:те)?|нул[аи]?)", "check"],
-    ["разменял(?:ись|ся)", "traded"], ["трейд(?:ить|им|а)?", "trade"],
-    ["тимфайт(?:е|а|у|ы)?|замес(?:е|а|у)?", "teamfight"], ["файт(?:е|а|у|ы|имся)?", "fight"],
-    ["регруп(?:аемся|нитесь)?", "group up"], ["б[эе]к(?:ай(?:те)?|ни(?:те)?|аем)?", "back"],
-    ["ресет(?:немся|нуться|аемся)?", "reset"], ["мисс|сс", "missing"],
-    ["(?:за)?тащил[аи]?", "carried"], ["тащ(?:ит|у|им|ите)", "carrying"], ["(?:за)?тащ(?:ить|и)|керр?и(?:ть|т)?", "carry"],
-    ["соло", "solo"], ["контр(?:ит|ят|ить|пик)", "counter"], ["сноуболл(?:ит|ят|ить)?", "snowball"],
-    ["(?:за)?тильт(?:овал[аи]?|анул[аи]?)", "tilted"], ["тильт(?:а|е|у)?", "tilt"],
-    ["(?:за)?репорт(?:ни(?:те)?|ите|ь|ьте|им)?", "report"],
-    ["смурф(?:ы|ит|а)?", "smurf"], ["читер(?:ы|а)?", "cheater"], ["аимбот(?:ом|а)?", "aimbot"], ["вх", "wallhack"],
-    ["лага(?:ет|ю|ют|ло)", "lagging"], ["лаг(?:и|ов|ами)", "lag"], ["пинг(?:ует|а)?", "ping"], ["фпс", "fps"],
-    ["крашнул(?:о|ся)?", "crashed"], ["дисконнект(?:нуло)?", "disconnected"], ["афк", "afk"],
-    ["имб(?:а|овый|овая)", "OP"], ["изи", "ez"], ["гоу?", "let's go"],
-    ["сорян|ссорр?и|сорр?и", "sorry"], ["спс|пасиб(?:о|ки)?", "thanks"],
-    ["пж|плиз|плз", "pls"], ["хз", "idk"], ["нз", "np"], ["нт", "nt"], ["нс", "ns"],
-    ["ггвп", "ggwp"], ["гг", "gg"], ["вп", "wp"], ["найс", "nice"], ["красав(?:а|чик|цы)", "nice job"],
-    ["чел(?:ик)?(?:и|ы|ов)|тип(?:ы|ов)", "guys"], ["чел(?:ик)?", "dude"],
-    ["бот(?:ы|ов)?", "bot"], ["нуб(?:ы|а)?|рак(?:и|ов)?", "noob"]
+    ["(?:на|по)?фидил[аи]?", "fed"], ["фид(?:ит|ят|им|ишь|ю)", "feeding"], ["(?:на|по)?фид(?:ить|ите|ь|ьте)?", "feed"],
+    ["(?:за|по)?байтил[аи]?", "baited"], ["(?:за|по)?байт(?:ить|ите|ь|ьте)?", "bait"],
+    ["(?:за|по)?доджил[аи]?", "dodged"], ["(?:за|по)?додж(?:ить|ите|ь|ьте)?", "dodge"],
+    ["(?:за|с|от|до)?пушил[аи]?", "pushed"], ["(?:за|с|от|до)?пуш(?:ить|ите|ь|ьте|ит|ат|им)?", "push"],
+    ["(?:за|от|по)?деф(?:ал[аи]?|ать|ай|айте|ь|ьте|ает|ают|аем)?", "defend"],
+    ["(?:за|по)?ган[гк](?:ал[аи]?|ать|ай|ни|ните|а|у)?", "gank"],
+    ["(?:на|по)?фарм(?:ил[аи]?|ить|ит|ят|им)?", "farm"],
+    ["(?:по|от)?хил(?:ил[аи]?|ить|ь|ка|ку)?", "heal"],
+    ["(?:за|по)?сейв(?:ил[аи]?|ить|и|ь)?", "save"],
+    ["(?:за|по)?стан(?:ил[аи]?|ить|ь)?|стан", "stun"],
+    ["гоу?", "let's go"], ["сорян|сорр?и", "sorry"], ["спс", "thanks"], ["пж|плиз|плз", "pls"],
+    ["хз", "idk"], ["ггвп", "ggwp"], ["гг", "gg"], ["вп", "wp"], ["изи", "ez"], ["найс", "nice"]
 ]);
 
 function isAllCaps(str) {
     const letters = str.match(/[A-Za-z\u0400-\u04FF]/g);
     if (!letters || letters.length < 3) return false;
     let upper = 0;
-    for (const ch of letters) {
-        if (ch === ch.toUpperCase() && ch !== ch.toLowerCase()) upper++;
-    }
+    for (const ch of letters) if (ch === ch.toUpperCase() && ch !== ch.toLowerCase()) upper++;
     return (upper / letters.length) >= 0.75;
 }
 
-function preprocess(text) {
-    let res = text.toLowerCase();
-    for (const [re, rep] of RU_NORM) res = res.replace(re, rep);
-    for (const [re, rep] of SLANG) res = res.replace(re, rep);
-    return res;
+function cleanAiOutput(str) {
+    if (!str) return "";
+    let s = str.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+    s = s.replace(/\r?\n+/g, " ").replace(/\s{2,}/g, " ").trim();
+    if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+        s = s.slice(1, -1).trim();
+    }
+    return s;
+}
+
+async function translateGroq(text, key) {
+    for (const model of GROQ_MODELS) {
+        try {
+            const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "Authorization": "Bearer " + key },
+                body: JSON.stringify({
+                    model: model,
+                    temperature: 0.25,
+                    max_tokens: 300,
+                    messages: [
+                        { role: "system", content: AI_SYSTEM_PROMPT },
+                        { role: "user", content: text }
+                    ]
+                })
+            });
+            if (!res.ok) continue;
+            const data = await res.json();
+            const raw = data && data.choices && data.choices[0] && data.choices[0].message ? data.choices[0].message.content : "";
+            const out = cleanAiOutput(raw);
+            if (out && !/[\u0400-\u04FF]/.test(out)) return out;
+        } catch (e) {}
+    }
+    throw new Error("Groq failed");
+}
+
+async function translateGemini(text, key) {
+    const safety = [
+        { category: "HARM_CATEGORY_HARASSMENT", threshold: "BLOCK_NONE" },
+        { category: "HARM_CATEGORY_HATE_SPEECH", threshold: "BLOCK_NONE" },
+        { category: "HARM_CATEGORY_SEXUALLY_EXPLICIT", threshold: "BLOCK_NONE" },
+        { category: "HARM_CATEGORY_DANGEROUS_CONTENT", threshold: "BLOCK_NONE" }
+    ];
+    for (const model of GEMINI_MODELS) {
+        try {
+            const url = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + encodeURIComponent(key);
+            const res = await fetch(url, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    system_instruction: { parts: [{ text: AI_SYSTEM_PROMPT }] },
+                    contents: [{ parts: [{ text: text }] }],
+                    safetySettings: safety,
+                    generationConfig: { temperature: 0.25, maxOutputTokens: 150 }
+                })
+            });
+            if (!res.ok) continue;
+            const data = await res.json();
+            const raw = data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts
+                ? data.candidates[0].content.parts.map(p => p.text || "").join("") : "";
+            const out = cleanAiOutput(raw);
+            if (out && !/[\u0400-\u04FF]/.test(out)) return out;
+        } catch (e) {}
+    }
+    throw new Error("Gemini failed");
 }
 
 async function translateGoogle(text) {
-    const res = await fetch("https://translate.googleapis.com/translate_a/single?client=gtx&sl=ru&tl=en&dt=t&q=" + encodeURIComponent(text));
+    let prep = text.toLowerCase();
+    for (const [re, rep] of RU_NORM) prep = prep.replace(re, rep);
+    for (const [re, rep] of SLANG) prep = prep.replace(re, rep);
+    if (!/[\u0400-\u04FF]/.test(prep)) return prep;
+
+    const res = await fetch("https://translate.googleapis.com/translate_a/single?client=gtx&sl=ru&tl=en&dt=t&q=" + encodeURIComponent(prep));
     if (!res.ok) throw new Error("G" + res.status);
     const data = await res.json();
     let out = "";
-    if (data && data[0]) {
-        for (const seg of data[0]) if (seg && seg[0]) out += seg[0];
-    }
+    if (data && data[0]) for (const seg of data[0]) if (seg && seg[0]) out += seg[0];
     if (!out) throw new Error("Empty");
     return out;
 }
 
 async function translateMyMemory(text) {
-    const res = await fetch("https://api.mymemory.translated.net/get?q=" + encodeURIComponent(text) + "&langpair=ru|en");
+    const res = await fetch("https://api.mymemory.translated.net/get?q=" + encodeURIComponent(text.toLowerCase()) + "&langpair=ru|en");
     if (!res.ok) throw new Error("M" + res.status);
     const data = await res.json();
     const out = data && data.responseData ? data.responseData.translatedText : "";
-    if (!out) throw new Error("Empty");
+    if (!out || /context\??$/i.test(out)) throw new Error("Junk");
     return out;
 }
 
@@ -180,51 +233,78 @@ async function handleHash() {
     if (!raw || raw === lastHash) return;
     lastHash = raw;
 
-    const sep = raw.indexOf("|");
-    if (sep === -1) return;
-
-    const reqId = raw.slice(0, sep);
-    let text = "";
-    try { text = decodeURIComponent(raw.slice(sep + 1)); }
-    catch (e) { document.title = "ERR|" + reqId + "|decode"; return; }
-    if (!text) return;
-
-    const shout = isAllCaps(text);
-    const key = text.toLowerCase();
-
-    if (CACHE.has(key)) {
-        const cached = shout ? CACHE.get(key).toUpperCase() : CACHE.get(key);
-        document.getElementById("log").textContent = "[CACHE] " + text + " -> " + cached;
-        document.title = "TR|" + reqId + "|" + cached;
-        return;
+    const p1 = raw.indexOf("|");
+    if (p1 === -1) return;
+    const op = raw.slice(0, p1);
+    const rest = raw.slice(p1 + 1);
+    const p2 = rest.indexOf("|");
+    const reqId = p2 === -1 ? rest : rest.slice(0, p2);
+    let payload = "";
+    if (p2 !== -1) {
+        try { payload = decodeURIComponent(rest.slice(p2 + 1)); } catch (e) { payload = ""; }
     }
 
-    const prepared = preprocess(text);
-    if (!/[\u0400-\u04FF]/.test(prepared)) {
-        CACHE.set(key, prepared);
-        const out = shout ? prepared.toUpperCase() : prepared;
-        document.getElementById("log").textContent = text + " -> " + out;
+    if (op === "BOOT") {
+        emitConfig(reqId);
+        return;
+    }
+    if (op === "SETMODE") {
+        if (payload === "AUTO" || payload === "2X" || payload === "OFF") lsSet(LS_MODE, payload);
+        emitConfig(reqId);
+        return;
+    }
+    if (op === "SETKEY") {
+        if (!payload || payload.toLowerCase() === "off" || payload.toLowerCase() === "clear") {
+            lsDel(LS_KEY);
+            clearCache();
+            document.getElementById("log").textContent = "KEY CLEARED (GOOGLE MODE)";
+        } else {
+            lsSet(LS_KEY, payload.trim());
+            clearCache();
+            document.getElementById("log").textContent = "KEY SAVED (" + getProvider(payload.trim()) + ")";
+        }
+        emitConfig(reqId);
+        return;
+    }
+    if (op === "CLEARCACHE") {
+        clearCache();
+        document.getElementById("log").textContent = "CACHE CLEARED";
+        emitConfig(reqId);
+        return;
+    }
+    if (op !== "TR" || !payload) return;
+
+    const shout = isAllCaps(payload);
+    const key = lsGet(LS_KEY, "");
+    const prov = getProvider(key);
+    const cacheKey = prov + ":" + payload.toLowerCase();
+
+    if (CACHE[cacheKey]) {
+        const out = shout ? CACHE[cacheKey].toUpperCase() : CACHE[cacheKey];
+        document.getElementById("log").textContent = "[CACHE:" + prov + "] " + out;
         document.title = "TR|" + reqId + "|" + out;
         return;
     }
 
     try {
         let translated = "";
+        let used = prov;
         try {
-            translated = await translateGoogle(prepared);
-            if (/[\u0400-\u04FF]/.test(translated)) {
-                const backup = await translateMyMemory(prepared);
-                if (backup && !/[\u0400-\u04FF]/.test(backup)) translated = backup;
-            }
-        } catch (e1) {
-            translated = await translateMyMemory(prepared);
+            if (prov === "GROQ") translated = await translateGroq(payload, key);
+            else if (prov === "GEMINI") translated = await translateGemini(payload, key);
+            else translated = await translateGoogle(payload);
+        } catch (eAi) {
+            used = "GOOGLE_FB";
+            try { translated = await translateGoogle(payload); }
+            catch (eG) { translated = await translateMyMemory(payload); }
         }
-        CACHE.set(key, translated);
+
+        if (used === prov) saveCache(cacheKey, translated);
         const out = shout ? translated.toUpperCase() : translated;
-        document.getElementById("log").textContent = text + " -> " + out;
+        document.getElementById("log").textContent = "[" + used + "] " + payload + " -> " + out;
         document.title = "TR|" + reqId + "|" + out;
-    } catch (e2) {
-        document.getElementById("log").textContent = "ERROR: " + e2;
+    } catch (eAll) {
+        document.getElementById("log").textContent = "ERR: " + eAll;
         document.title = "ERR|" + reqId + "|net";
     }
 }
